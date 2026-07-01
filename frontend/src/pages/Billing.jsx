@@ -69,6 +69,7 @@ export default function Billing() {
 
   const [form, setForm] = useState({
     customerId: '', customerName: '', customerMobile: '',
+    supplierName: '', supplierMobile: '', supplierAddress: '', supplierGstNumber: '', supplierBalance: '0',
     date: new Date().toISOString().split('T')[0],
     items: [], discount: '0', sendWhatsApp: false
   });
@@ -143,6 +144,11 @@ export default function Billing() {
         customerId: form.customerId || null,
         customerName: form.customerName,
         customerMobile: form.customerMobile,
+        supplierName: form.supplierName || null,
+        supplierMobile: form.supplierMobile || null,
+        supplierAddress: form.supplierAddress || null,
+        supplierGstNumber: form.supplierGstNumber || null,
+        supplierBalance: parseFloat(form.supplierBalance || 0),
         date: form.date,
         items: form.items,
         discount: parseFloat(form.discount || 0),
@@ -150,7 +156,20 @@ export default function Billing() {
       };
       const res = await api.post('/invoices', payload);
       toast.success(`Invoice ${res.data.invoiceNumber} created!`);
-      setForm({ customerId: '', customerName: '', customerMobile: '', date: new Date().toISOString().split('T')[0], items: [], discount: '0', sendWhatsApp: false });
+      setForm({
+        customerId: '',
+        customerName: '',
+        customerMobile: '',
+        supplierName: '',
+        supplierMobile: '',
+        supplierAddress: '',
+        supplierGstNumber: '',
+        supplierBalance: '0',
+        date: new Date().toISOString().split('T')[0],
+        items: [],
+        discount: '0',
+        sendWhatsApp: false
+      });
       loadInvoices();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create invoice');
@@ -207,6 +226,26 @@ export default function Billing() {
                 <div className="form-group">
                   <label className="form-label">Mobile *</label>
                   <input className="form-control" value={form.customerMobile} onChange={e => setForm(f => ({ ...f, customerMobile: e.target.value }))} required placeholder="+91 XXXXX" />
+                </div>
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Supplier Name</label>
+                  <input className="form-control" value={form.supplierName} onChange={e => setForm(f => ({ ...f, supplierName: e.target.value }))} placeholder="Supplier or vendor name" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Supplier Mobile</label>
+                  <input className="form-control" value={form.supplierMobile} onChange={e => setForm(f => ({ ...f, supplierMobile: e.target.value }))} placeholder="Supplier mobile" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Supplier GST Number</label>
+                  <input className="form-control" value={form.supplierGstNumber} onChange={e => setForm(f => ({ ...f, supplierGstNumber: e.target.value }))} placeholder="GSTIN" />
+                </div>
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Supplier Address</label>
+                  <input className="form-control" value={form.supplierAddress} onChange={e => setForm(f => ({ ...f, supplierAddress: e.target.value }))} placeholder="Supplier address" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Supplier Balance</label>
+                  <input className="form-control" type="number" min="0" step="0.01" value={form.supplierBalance} onChange={e => setForm(f => ({ ...f, supplierBalance: e.target.value }))} placeholder="0.00" />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Invoice Date</label>
@@ -323,6 +362,17 @@ export default function Billing() {
                         <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
                           {inv.date} • {inv.items?.length || 0} items
                         </div>
+                        {(inv.supplierName || inv.supplierMobile || inv.supplierAddress || inv.supplierGstNumber || inv.supplierBalance) && (
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.5 }}>
+                            {inv.supplierName && <><strong>Supplier:</strong> {inv.supplierName}</>}
+                            {inv.supplierMobile && <> • {inv.supplierMobile}</>}
+                            {inv.supplierGstNumber && <> • {inv.supplierGstNumber}</>}
+                            {inv.supplierAddress && <><br />{inv.supplierAddress}</>}
+                            {(inv.supplierBalance !== undefined && inv.supplierBalance !== null) && (
+                              <div style={{ marginTop: 4, fontWeight: 600 }}>Balance: ₹{parseFloat(inv.supplierBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontWeight: 700, color: 'var(--primary-400)', fontSize: 15 }}>

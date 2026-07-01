@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
 import Customers from './pages/Customers';
 import Billing from './pages/Billing';
+import SupplierBilling from './pages/SupplierBilling';
 import Inventory from './pages/Inventory';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
@@ -29,6 +30,7 @@ function AppRoutes() {
         <Route path="products" element={<Products />} />
         <Route path="customers" element={<Customers />} />
         <Route path="billing" element={<Billing />} />
+        <Route path="supplier-billing" element={<SupplierBilling />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="reports" element={<Reports />} />
         <Route path="settings" element={<Settings />} />

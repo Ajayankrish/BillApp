@@ -29,6 +29,37 @@ const Invoice = sequelize.define('Invoice', {
     type: DataTypes.STRING,
     allowNull: false,
   },
+  supplierName: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  supplierMobile: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  supplierAddress: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  supplierGstNumber: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  supplierPaid: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: false,
+    defaultValue: 0.00,
+  },
+  supplierBalance: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: false,
+    defaultValue: 0.00,
+  },
+  invoiceType: {
+    type: DataTypes.ENUM('sale', 'purchase'),
+    allowNull: false,
+    defaultValue: 'sale',
+  },
   subtotal: {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: false,

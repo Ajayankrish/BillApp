@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Users, FileText, Warehouse,
-  BarChart3, Settings, LogOut, Menu, X, Globe, ShieldCheck
+  BarChart3, Settings, LogOut, Menu, X, Globe, ShieldCheck, Truck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LangContext';
@@ -11,6 +11,7 @@ const navItems = [
   { to: '/products', icon: Package, key: 'products' },
   { to: '/customers', icon: Users, key: 'customers' },
   { to: '/billing', icon: FileText, key: 'billing' },
+  { to: '/supplier-billing', icon: Truck, key: 'supplierBilling' },
   { to: '/inventory', icon: Warehouse, key: 'inventory' },
   { to: '/reports', icon: BarChart3, key: 'reports' },
 ];

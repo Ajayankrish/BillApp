@@ -27,7 +27,7 @@ const generateInvoiceNumber = async () => {
 // GET / - List invoices with optional date/search filters
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    const { from, to, search } = req.query;
+    const { from, to, search, type } = req.query;
     const where = {};
 
     if (from && to) {
@@ -38,11 +38,17 @@ router.get('/', authenticateToken, async (req, res) => {
       where.date = { [Op.lte]: to };
     }
 
+    if (type) {
+      where.invoiceType = type;
+    }
+
     if (search) {
       where[Op.or] = [
         { invoiceNumber: { [Op.like]: `%${search}%` } },
         { customerName: { [Op.like]: `%${search}%` } },
-        { customerMobile: { [Op.like]: `%${search}%` } }
+        { customerMobile: { [Op.like]: `%${search}%` } },
+        { supplierName: { [Op.like]: `%${search}%` } },
+        { supplierMobile: { [Op.like]: `%${search}%` } }
       ];
     }
 
@@ -77,13 +83,29 @@ router.get('/:id', authenticateToken, async (req, res) => {
 
 // POST / - Create Invoice
 router.post('/', authenticateToken, async (req, res) => {
-  const { customerId, customerName, customerMobile, date, items, discount, sendWhatsApp } = req.body;
+  const {
+    invoiceType = 'sale',
+    customerId, customerName, customerMobile, date,
+    supplierName, supplierMobile, supplierAddress, supplierGstNumber,
+    supplierPaid, supplierBalance, items, discount, sendWhatsApp
+  } = req.body;
+  const isPurchase = invoiceType === 'purchase';
   const t = await require('../config/db').transaction();
   try {
-    if (!customerName || !customerMobile || !items || items.length === 0) {
-      await t.rollback();
-      return res.status(400).json({ message: 'Customer info and at least one item are required' });
+    if (isPurchase) {
+      if (!supplierName || !supplierMobile || !items || items.length === 0) {
+        await t.rollback();
+        return res.status(400).json({ message: 'Supplier info and at least one item are required' });
+      }
+    } else {
+      if (!customerName || !customerMobile || !items || items.length === 0) {
+        await t.rollback();
+        return res.status(400).json({ message: 'Customer info and at least one item are required' });
+      }
     }
+
+    const effectiveCustomerName = customerName || supplierName;
+    const effectiveCustomerMobile = customerMobile || supplierMobile;
 
     // Calculate totals
     let subtotal = 0;
@@ -102,11 +124,18 @@ router.post('/', authenticateToken, async (req, res) => {
     const invoiceNumber = await generateInvoiceNumber();
 
     const invoice = await Invoice.create({
+      invoiceType,
       invoiceNumber,
       date: date || new Date().toISOString().split('T')[0],
       customerId: customerId || null,
-      customerName,
-      customerMobile,
+      customerName: effectiveCustomerName,
+      customerMobile: effectiveCustomerMobile,
+      supplierName: supplierName || null,
+      supplierMobile: supplierMobile || null,
+      supplierAddress: supplierAddress || null,
+      supplierGstNumber: supplierGstNumber || null,
+      supplierPaid: parseFloat(supplierPaid || 0),
+      supplierBalance: parseFloat(supplierBalance || 0),
       subtotal,
       gstTotal,
       discount: discountAmount,
@@ -123,10 +152,6 @@ router.post('/', authenticateToken, async (req, res) => {
         await t.rollback();
         return res.status(400).json({ message: `Product ID ${item.productId} not found` });
       }
-      if (product.currentStock < item.quantity) {
-        await t.rollback();
-        return res.status(400).json({ message: `Insufficient stock for "${product.name}". Available: ${product.currentStock}` });
-      }
 
       const baseAmount = item.unitPrice * item.quantity;
       const gstAmount = (baseAmount * item.gstPercentage) / 100;
@@ -142,16 +167,23 @@ router.post('/', authenticateToken, async (req, res) => {
         amount: baseAmount + gstAmount,
       }, { transaction: t });
 
-      // Deduct stock
-      product.currentStock -= item.quantity;
+      if (isPurchase) {
+        product.currentStock += item.quantity;
+      } else {
+        if (product.currentStock < item.quantity) {
+          await t.rollback();
+          return res.status(400).json({ message: `Insufficient stock for "${product.name}". Available: ${product.currentStock}` });
+        }
+        product.currentStock -= item.quantity;
+      }
+
       await product.save({ transaction: t });
 
-      // Record inventory transaction
       await InventoryTransaction.create({
         productId: product.id,
-        type: 'sale',
+        type: isPurchase ? 'purchase' : 'sale',
         quantity: item.quantity,
-        notes: `Sale - Invoice ${invoiceNumber}`,
+        notes: isPurchase ? `Purchase - Invoice ${invoiceNumber}` : `Sale - Invoice ${invoiceNumber}`,
         createdBy: req.user.id,
       }, { transaction: t });
     }
@@ -209,7 +241,8 @@ router.get('/:id/pdf', authenticateToken, async (req, res) => {
     doc.moveDown(0.5);
 
     // Invoice Details
-    doc.font('Helvetica-Bold').fontSize(12).fillColor('#222').text('TAX INVOICE', { align: 'center' });
+    const invoiceTitle = invoice.invoiceType === 'purchase' ? 'PURCHASE BILL' : 'TAX INVOICE';
+    doc.font('Helvetica-Bold').fontSize(12).fillColor('#222').text(invoiceTitle, { align: 'center' });
     doc.moveDown(0.5);
 
     const invoiceTop = doc.y;
@@ -231,6 +264,46 @@ router.get('/:id/pdf', authenticateToken, async (req, res) => {
     if (invoice.customer && invoice.customer.gstNumber) {
       doc.font('Helvetica').text(`Customer GST: `, 310, invoiceTop + 72, { continued: true })
         .font('Helvetica-Bold').text(invoice.customer.gstNumber);
+    }
+
+    if (invoice.supplierName || invoice.supplierMobile || invoice.supplierAddress || invoice.supplierGstNumber || invoice.supplierBalance) {
+      const supplierTop = invoice.customer && (invoice.customer.address || invoice.customer.gstNumber) ? invoiceTop + 110 : invoiceTop + 54;
+      doc.moveDown(2);
+      doc.font('Helvetica-Bold').fontSize(11).fillColor('#222').text('Supplier Details', 50, supplierTop);
+      doc.font('Helvetica').fontSize(10).fillColor('#333');
+      if (invoice.supplierName) {
+        doc.text(`Name: `, 50, supplierTop + 16, { continued: true }).font('Helvetica-Bold').text(invoice.supplierName);
+      }
+      if (invoice.supplierMobile) {
+        doc.font('Helvetica').font('Helvetica').text(`Mobile: `, 50, supplierTop + 34, { continued: true }).font('Helvetica-Bold').text(invoice.supplierMobile);
+      }
+      if (invoice.supplierAddress) {
+        const addressY = invoice.supplierMobile ? supplierTop + 52 : supplierTop + 34;
+        doc.font('Helvetica').font('Helvetica').text(`Address: `, 50, addressY, { continued: true }).font('Helvetica-Bold').text(invoice.supplierAddress, { width: 230 });
+      }
+      if (invoice.supplierGstNumber) {
+        const gstY = invoice.supplierAddress ? (invoice.supplierMobile ? supplierTop + 86 : supplierTop + 52) : (invoice.supplierMobile ? supplierTop + 52 : supplierTop + 34);
+        doc.font('Helvetica').font('Helvetica').text(`GST Number: `, 50, gstY, { continued: true }).font('Helvetica-Bold').text(invoice.supplierGstNumber);
+      }
+      const hasSupplierGst = Boolean(invoice.supplierGstNumber);
+      const hasSupplierAddress = Boolean(invoice.supplierAddress);
+      const hasSupplierMobile = Boolean(invoice.supplierMobile);
+
+      if (invoice.supplierPaid !== null && invoice.supplierPaid !== undefined) {
+        let paidY = supplierTop + 34;
+        if (hasSupplierMobile) paidY += 18;
+        if (hasSupplierAddress) paidY += 18;
+        if (hasSupplierGst) paidY += 18;
+        doc.font('Helvetica').font('Helvetica').text(`Paid: `, 310, paidY, { continued: true }).font('Helvetica-Bold').text(`₹${parseFloat(invoice.supplierPaid).toFixed(2)}`);
+      }
+      if (invoice.supplierBalance !== null && invoice.supplierBalance !== undefined) {
+        let balanceY = supplierTop + 34;
+        if (hasSupplierMobile) balanceY += 18;
+        if (hasSupplierAddress) balanceY += 18;
+        if (hasSupplierGst) balanceY += 18;
+        if (invoice.supplierPaid !== null && invoice.supplierPaid !== undefined) balanceY += 18;
+        doc.font('Helvetica').font('Helvetica').text(`Outstanding Balance: `, 310, balanceY, { continued: true }).font('Helvetica-Bold').text(`₹${parseFloat(invoice.supplierBalance).toFixed(2)}`);
+      }
     }
 
     doc.moveDown(3);

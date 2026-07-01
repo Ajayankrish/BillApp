@@ -6,7 +6,7 @@ import { useLang } from '../context/LangContext';
 
 const pageTitles = {
   '/': 'Dashboard', '/products': 'Products', '/customers': 'Customers',
-  '/billing': 'Billing', '/inventory': 'Inventory', '/reports': 'Reports',
+  '/billing': 'Billing', '/supplier-billing': 'Supplier Billing', '/inventory': 'Inventory', '/reports': 'Reports',
   '/settings': 'Settings', '/users': 'User Management',
 };
 
